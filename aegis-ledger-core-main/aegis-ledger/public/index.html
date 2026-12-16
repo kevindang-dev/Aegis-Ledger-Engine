@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisLedger — Production Double-Entry &amp; Fintech Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/workbench/styles.css" />
+</head>
+<body>
+  <!-- TOPBAR: LIVE HEALTH, GLOBAL ACCOUNTING INVARIANT & LANGUAGE -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">Æ</div>
+      <div>
+        <div class="brand-title">
+          AegisLedger <span class="badge-env">CORE v2 · 2PC · OUTBOX · AUDIT</span>
+        </div>
+        <p class="subtitle" data-i18n="subtitle">
+          Double-Entry Ledger · Two-Phase Holds · Transactional Outbox · SHA-256 Hash Chain
+        </p>
+      </div>
+    </div>
+
+    <div class="invariant-bar">
+      <div class="metric-pill" title="PostgreSQL Connectivity & Latency">
+        <span class="dot" id="health-dot"></span>
+        <span id="health-status" data-i18n="healthChecking">Checking...</span>
+      </div>
+
+      <div class="metric-pill">
+        <span class="metric-label" data-i18n="totalDebits">Σ DEBIT</span>
+        <strong id="total-debits" class="mono">0.00 (0)</strong>
+      </div>
+
+      <div class="metric-pill">
+        <span class="metric-label" data-i18n="totalCredits">Σ CREDIT</span>
+        <strong id="total-credits" class="mono">0.00 (0)</strong>
+      </div>
+
+      <div class="invariant-badge balanced" id="invariant-badge" data-i18n="balanced">
+        Σ DEBIT = Σ CREDIT · BALANCED
+      </div>
+
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-all" data-i18n="syncBtn">
+        ↻ Đồng bộ
+      </button>
+
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="btn-lang active" id="btn-lang-vi" data-lang="vi">VI</button>
+        <button type="button" class="btn-lang" id="btn-lang-en" data-lang="en">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- PRIMARY WORKBENCH TABS -->
+  <nav class="tab-bar" role="tablist" aria-label="Workbench Sections">
+    <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview" data-i18n="tabOverview">
+      1. Tổng quan &amp; Tài khoản
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="double-entry" data-i18n="tabDoubleEntry">
+      2. Sổ kép &amp; Idempotency
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="holds" data-i18n="tabHolds">
+      3. Two-Phase Hold Lab
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="chaos" data-i18n="tabChaos">
+      4. Chaos &amp; Race Lab
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="console" data-i18n="tabConsole">
+      5. Audit · Outbox · Đối soát
+    </button>
+  </nav>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="workbench-layout">
+    <div class="labs-column">
+
+      <!-- ===================================================================== -->
+      <!-- TAB 1: OVERVIEW, SVG MONEY FLOW & ACCOUNTS                             -->
+      <!-- ===================================================================== -->
+      <div class="tab-panel active" id="panel-overview" role="tabpanel">
+        <!-- KPI SUMMARY STRIP -->
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpiAccounts">Tài khoản hoạt động</span>
+            <strong class="kpi-val mono" id="kpi-accounts">0</strong>
+            <span class="kpi-sub" id="kpi-currencies">—</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpiHeld">Tổng tiền đang Hold</span>
+            <strong class="kpi-val mono warning-text" id="kpi-held">0.00</strong>
+            <span class="kpi-sub" id="kpi-active-holds">0 active holds</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpiOutbox">Outbox Pending</span>
+            <strong class="kpi-val mono" id="kpi-outbox">0</strong>
+            <span class="kpi-sub" id="kpi-outbox-sub">Events awaiting relay</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpiAudit">Audit Chain Integrity</span>
+            <strong class="kpi-val mono" id="kpi-audit">—</strong>
+            <span class="kpi-sub" id="kpi-audit-seq">Seq #0</span>
+          </div>
+        </section>
+
+        <!-- SVG MONEY FLOW TOPOLOGY -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="flowTitle">Sơ đồ Dòng tiền &amp; Ký quỹ Trực quan (Live SVG)</h2>
+              <p class="card-desc" data-i18n="flowDesc">Hiển thị tức thời dòng tiền đã hạch toán (nét liền) và số tiền đang Hold (nét đứt) giữa các tài khoản.</p>
+            </div>
+            <div class="legend-strip">
+              <span class="legend-item"><i class="leg-settled"></i> <span data-i18n="legSettled">Bút toán đã ghi sổ</span></span>
+              <span class="legend-item"><i class="leg-hold"></i> <span data-i18n="legHold">Hold đang khóa</span></span>
+            </div>
+          </div>
+          <div class="svg-canvas-wrap" id="flow-svg-container">
+            <div class="empty-row" data-i18n="noAccounts">Chưa có tài khoản nào.</div>
+          </div>
+        </section>
+
+        <!-- ACCOUNTS & BALANCES -->
+        <section class="card" id="section-accounts">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="sec1Title">Quản lý Tài khoản (Posted / Held / Available Balance)</h2>
+              <p class="card-desc" data-i18n="sec1Desc">Mọi tài khoản đều giữ bất biến: Available = Posted − Held ≥ 0. Bấm "Sao kê T-Account" để xem sổ chữ T chi tiết.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-seed-demo" data-i18n="seedDemoBtn">
+              ⚡ Khởi tạo 4 Tài khoản Mẫu (1-Click)
+            </button>
+          </div>
+
+          <form class="inline-form" id="form-create-account">
+            <div class="field">
+              <label for="acc-code" data-i18n="lblCode">Mã TK</label>
+              <input type="text" id="acc-code" placeholder="VD: USER-C-WALLET" required />
+            </div>
+            <div class="field field-grow">
+              <label for="acc-name" data-i18n="lblAccName">Tên tài khoản</label>
+              <input type="text" id="acc-name" placeholder="VD: Ví User C" required />
+            </div>
+            <div class="field">
+              <label for="acc-type" data-i18n="lblType">Loại</label>
+              <select id="acc-type">
+                <option value="ASSET">ASSET</option>
+                <option value="LIABILITY" selected>LIABILITY</option>
+                <option value="EQUITY">EQUITY</option>
+                <option value="REVENUE">REVENUE</option>
+                <option value="EXPENSE">EXPENSE</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="acc-currency" data-i18n="lblCurrency">Tiền tệ</label>
+              <select id="acc-currency">
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+                <option value="JPY">JPY</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="acc-initial" data-i18n="lblInitial">Số dư đầu (minor)</label>
+              <input type="text" id="acc-initial" value="0" class="mono" />
+            </div>
+            <div class="field field-check">
+              <label class="checkbox-label">
+                <input type="checkbox" id="acc-allow-negative" />
+                <span data-i18n="lblAllowNeg">Cho phép thấu chi</span>
+              </label>
+            </div>
+            <button type="submit" class="btn btn-secondary" data-i18n="createAccBtn">+ Tạo Tài khoản</button>
+          </form>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="thCode">Mã</th>
+                  <th data-i18n="thName">Tên tài khoản</th>
+                  <th data-i18n="thType">Loại</th>
+                  <th class="num" data-i18n="thPosted">Posted Balance</th>
+                  <th class="num" data-i18n="thHeld">Held Balance</th>
+                  <th class="num" data-i18n="thAvailable">Available Balance</th>
+                  <th data-i18n="thStatus">Trạng thái</th>
+                  <th data-i18n="thActions">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="accounts-tbody">
+                <tr><td colspan="8" class="empty-row" data-i18n="noAccounts">Chưa có tài khoản nào. Hãy bấm "Khởi tạo 4 Tài khoản Mẫu (1-Click)".</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- ===================================================================== -->
+      <!-- TAB 2: DOUBLE-ENTRY, IDEMPOTENCY & JOURNAL REVERSALS                   -->
+      <!-- ===================================================================== -->
+      <div class="tab-panel" id="panel-double-entry" role="tabpanel">
+        <section class="card" id="section-tx-lab">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="sec2Title">Trình Tạo Giao dịch Ghi sổ kép &amp; Bộ Test Idempotency</h2>
+              <p class="card-desc" data-i18n="sec2Desc">Tạo bút toán nhiều chân, bắn 4 kịch bản mẫu/lỗi và kiểm chứng Replay + Payload Conflict (409).</p>
+            </div>
+            <div class="live-balance-chip" id="builder-balance-chip">Nợ: 0 | Có: 0</div>
+          </div>
+
+          <div class="preset-toolbar">
+            <span class="toolbar-label" data-i18n="presetsLbl">Preset nhanh:</span>
+            <button type="button" class="btn btn-chip" id="btn-preset-2leg" data-i18n="preset2Leg">⇄ P2P 2 chân ($100)</button>
+            <button type="button" class="btn btn-chip" id="btn-preset-3leg" data-i18n="preset3Leg">✂ Payment + Fee 3 chân ($100)</button>
+            <button type="button" class="btn btn-danger-outline" id="btn-fault-unbalanced" data-i18n="faultUnbalanced">⚠ Lỗi lệch sổ (422)</button>
+            <button type="button" class="btn btn-danger-outline" id="btn-fault-overdraft" data-i18n="faultOverdraft">⚠ Lỗi thiếu số dư (422)</button>
+            <span class="toolbar-divider">|</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-fault-negative" data-i18n="faultNegative">Số âm</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-fault-currency" data-i18n="faultCurrency">Khác tiền tệ</button>
+          </div>
+
+          <form id="form-post-tx">
+            <div class="tx-meta-row">
+              <div class="field field-grow">
+                <label for="tx-description" data-i18n="lblTxDesc">Mô tả giao dịch</label>
+                <input type="text" id="tx-description" value="Chuyển tiền kèm phí sàn" required />
+              </div>
+              <div class="field field-grow">
+                <label for="tx-idempotency-key" data-i18n="lblIdempKey">Header Idempotency-Key</label>
+                <div class="input-with-btn">
+                  <input type="text" id="tx-idempotency-key" class="mono" required />
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-gen-idemp" data-i18n="newUuidBtn">Tạo UUID</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="entries-list" id="entries-container"></div>
+
+            <div class="tx-actions-row">
+              <button type="button" class="btn btn-ghost" id="btn-add-entry" data-i18n="addLegBtn">+ Thêm chân bút toán</button>
+              <button type="submit" class="btn btn-primary" data-i18n="postTxBtn">Ghi sổ Giao dịch →</button>
+            </div>
+          </form>
+
+          <div class="idempotency-panel" id="idempotency-panel">
+            <div class="idemp-info">
+              <span class="badge-tag" data-i18n="idempBadge">Idempotency Verification Lab</span>
+              <span id="idemp-last-summary" data-i18n="idempEmptyHint">Gửi 1 giao dịch thành công để mở khóa nút Replay &amp; Conflict (409).</span>
+            </div>
+            <div class="idemp-buttons">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-idemp-replay" disabled data-i18n="replayBtn">
+                ↻ Replay cùng Idempotency-Key
+              </button>
+              <button type="button" class="btn btn-warning btn-sm" id="btn-idemp-conflict" disabled data-i18n="conflictBtn">
+                ⚡ Conflict khác Payload (409)
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="section-journal">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="sec5Title">Sổ cái Bút toán (Append-Only) &amp; Đảo Bút toán</h2>
+              <p class="card-desc" data-i18n="sec5Desc">Xem nhật ký giao dịch bất biến, phát hành bút toán đảo và kiểm chứng chặn Double Reversal.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-txs" data-i18n="refreshJournalBtn">↻ Tải lại Sổ cái</button>
+          </div>
+
+          <div id="journal-list" class="journal-list">
+            <div class="empty-row" data-i18n="noTxs">Chưa có giao dịch nào được ghi nhận.</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ===================================================================== -->
+      <!-- TAB 3: TWO-PHASE COMMIT HOLD LAB                                       -->
+      <!-- ===================================================================== -->
+      <div class="tab-panel" id="panel-holds" role="tabpanel">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="holdTitle">Two-Phase Commit Lab (Hold / Capture / Void)</h2>
+              <p class="card-desc" data-i18n="holdDesc">Đóng băng số dư khả dụng (Available -> Held), thực hiện Full/Partial Capture (tự động hoàn phần dư) hoặc Void giải phóng tức thì.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-holds" data-i18n="refreshHoldsBtn">↻ Tải lại Holds</button>
+          </div>
+
+          <form class="inline-form" id="form-place-hold">
+            <div class="field field-grow">
+              <label for="hold-source-acc" data-i18n="lblHoldSrc">Tài khoản Nguồn (Bị Hold)</label>
+              <select id="hold-source-acc" required></select>
+            </div>
+            <div class="field field-grow">
+              <label for="hold-dest-acc" data-i18n="lblHoldDst">Tài khoản Đích (Tùy chọn lúc Hold)</label>
+              <select id="hold-dest-acc"></select>
+            </div>
+            <div class="field">
+              <label for="hold-amount" data-i18n="lblHoldAmt">Số tiền (minor)</label>
+              <input type="text" id="hold-amount" value="15000" class="mono" required />
+            </div>
+            <div class="field">
+              <label for="hold-expires-mins" data-i18n="lblHoldExp">Hết hạn (phút)</label>
+              <input type="number" id="hold-expires-mins" value="60" min="1" max="10080" />
+            </div>
+            <div class="field field-grow">
+              <label for="hold-desc" data-i18n="lblHoldDesc">Mô tả lệnh Hold</label>
+              <input type="text" id="hold-desc" value="Card Authorization Pre-Hold" />
+            </div>
+            <div class="field field-grow">
+              <label for="hold-idemp-key">Idempotency-Key</label>
+              <div class="input-with-btn">
+                <input type="text" id="hold-idemp-key" class="mono" required />
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-gen-hold-idemp">UUID</button>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" data-i18n="btnPlaceHold">🔒 Place Hold (2PC Phase 1)</button>
+          </form>
+
+          <div class="preset-toolbar">
+            <span class="toolbar-label" data-i18n="filterStatusLbl">Lọc trạng thái:</span>
+            <select id="hold-filter-status">
+              <option value="">ALL</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="CAPTURED">CAPTURED</option>
+              <option value="VOIDED">VOIDED</option>
+              <option value="EXPIRED">EXPIRED</option>
+            </select>
+            <div class="hold-live-bal-bar" id="hold-selected-src-preview">—</div>
+          </div>
+
+          <div id="holds-list" class="holds-list">
+            <div class="empty-row" data-i18n="noHolds">Chưa có Hold nào. Hãy tạo Hold phía trên để thử Capture (Full / Partial) và Void.</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ===================================================================== -->
+      <!-- TAB 4: CHAOS & RACE CONDITION LAB                                      -->
+      <!-- ===================================================================== -->
+      <div class="tab-panel" id="panel-chaos" role="tabpanel">
+        <section class="card" id="section-concurrency">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="sec4Title">Chaos &amp; Race Condition Lab (Promise.all Live Stress)</h2>
+              <p class="card-desc" data-i18n="sec4Desc">Bắn 2 đến 15 HTTP requests đồng thời qua Promise.all theo 4 kịch bản tranh chấp để kiểm chứng khóa bi quan và bất biến dòng tiền.</p>
+            </div>
+          </div>
+
+          <div class="inline-form">
+            <div class="field field-grow">
+              <label for="conc-source-acc" data-i18n="lblSrcAcc">Tài khoản Nguồn</label>
+              <select id="conc-source-acc"></select>
+            </div>
+            <div class="field field-grow">
+              <label for="conc-dest-acc" data-i18n="lblDstAcc">Tài khoản Đích</label>
+              <select id="conc-dest-acc"></select>
+            </div>
+            <div class="field">
+              <label for="conc-amount" data-i18n="lblConcAmt">Số tiền / Req (minor)</label>
+              <input type="text" id="conc-amount" value="25000" class="mono" />
+            </div>
+            <div class="field">
+              <label for="conc-count" data-i18n="lblConcCount">Số Request (2–15)</label>
+              <input type="number" id="conc-count" value="10" min="2" max="15" />
+            </div>
+          </div>
+
+          <div class="chaos-grid">
+            <button type="button" class="btn btn-danger" id="btn-conc-doublespend" data-i18n="btnDoubleSpend">
+              🔥 1. Double-Spend Attack (N rút vượt số dư)
+            </button>
+            <button type="button" class="btn btn-warning" id="btn-conc-idemp-storm" data-i18n="btnIdempStorm">
+              🌩 2. Idempotency Retry Storm (Cùng 1 Key)
+            </button>
+            <button type="button" class="btn btn-primary" id="btn-conc-deadlock" data-i18n="btnDeadlock">
+              🔀 3. Cross-Transfer Deadlock (A ↔ B)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-conc-hold-race" data-i18n="btnHoldRace">
+              ⚔ 4. Concurrent Capture vs Void (Cùng Hold)
+            </button>
+          </div>
+
+          <div id="conc-results" class="conc-results hidden"></div>
+        </section>
+      </div>
+
+      <!-- ===================================================================== -->
+      <!-- TAB 5: AUDIT HASH CHAIN, OUTBOX & RECONCILIATION CONSOLE              -->
+      <!-- ===================================================================== -->
+      <div class="tab-panel" id="panel-console" role="tabpanel">
+        <!-- A. AUDIT HASH CHAIN -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="auditTitle">A. Chuỗi Băm Kiểm toán Tamper-Evident (SHA-256)</h2>
+              <p class="card-desc" data-i18n="auditDesc">Kiểm tra tính liên kết chuỗi prev_hash → entry_hash của mọi giao dịch ghi sổ để phát hiện sửa đổi trái phép.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-verify-audit" data-i18n="btnVerifyAudit">
+              🔍 Verify Hash Chain
+            </button>
+          </div>
+          <div id="audit-verify-panel" class="console-box">
+            <div class="empty-row" data-i18n="auditHint">Bấm "Verify Hash Chain" để kiểm chứng toàn bộ chuỗi SHA-256.</div>
+          </div>
+        </section>
+
+        <!-- B. TRANSACTIONAL OUTBOX -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="outboxTitle">B. Transactional Outbox &amp; Relay Worker (SKIP LOCKED)</h2>
+              <p class="card-desc" data-i18n="outboxDesc">Sự kiện domain được ghi cùng PostgreSQL transaction với bút toán. Bấm Flush Relay để publish sang message bus.</p>
+            </div>
+            <div class="inline-actions">
+              <select id="outbox-filter-status">
+                <option value="">ALL</option>
+                <option value="PENDING">PENDING</option>
+                <option value="PUBLISHED">PUBLISHED</option>
+                <option value="FAILED">FAILED</option>
+              </select>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-outbox">↻ Refresh</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-flush-outbox" data-i18n="btnFlushOutbox">
+                ⚡ Flush Relay
+              </button>
+            </div>
+          </div>
+          <div id="outbox-relay-banner" class="hidden"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Event Type</th>
+                  <th>Aggregate</th>
+                  <th>Status</th>
+                  <th class="num">Retries</th>
+                  <th>Payload</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody id="outbox-tbody">
+                <tr><td colspan="6" class="empty-row" data-i18n="noOutbox">Chưa có outbox event nào.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- C. SNAPSHOTS & RECONCILIATION -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 data-i18n="recTitle">C. Balance Snapshots &amp; Đối soát Kế toán 3 Tầng</h2>
+              <p class="card-desc" data-i18n="recDesc">Chốt snapshot nhất quán và chạy job kiểm tra 3 bất biến: Σ Debit=Credit, Account Posted=Entries, Account Held=Active Holds.</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-create-snapshot" data-i18n="btnSnapshot">
+                📸 Chốt Balance Snapshot
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-run-reconciliation" data-i18n="btnRunRec">
+                🛡️ Run Reconciliation
+              </button>
+            </div>
+          </div>
+
+          <div id="reconciliation-report" class="console-box">
+            <div class="empty-row" data-i18n="recHint">Bấm "Run Reconciliation" để đối soát toàn bộ 3 tầng bất biến kế toán.</div>
+          </div>
+
+          <div class="split-subgrid">
+            <div>
+              <h3 class="sub-heading" data-i18n="subRecRuns">Lịch sử Reconciliation Runs</h3>
+              <div id="rec-runs-list" class="mini-list"></div>
+            </div>
+            <div>
+              <h3 class="sub-heading" data-i18n="subSnapshots">Balance Snapshots gần nhất</h3>
+              <div id="snapshots-list" class="mini-list"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 6: STICKY API INSPECTOR & cURL DRAWER                          -->
+    <!-- ===================================================================== -->
+    <aside class="inspector-column">
+      <div class="inspector-card">
+        <div class="inspector-header">
+          <div>
+            <h2 data-i18n="sec6Title">6. API Inspector &amp; cURL Drawer</h2>
+            <p class="card-desc" data-i18n="sec6Desc">Log request/response thời gian thực kèm Copy cURL 1 chạm</p>
+          </div>
+          <div class="inline-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-curl" disabled data-i18n="copyCurlBtn">
+              📋 Copy cURL
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-logs" data-i18n="clearBtn">Xóa</button>
+          </div>
+        </div>
+
+        <div class="inspector-active" id="inspector-active">
+          <div class="empty-row" data-i18n="inspectorEmpty">Thực hiện thao tác bất kỳ bên trái để soi Request/Response JSON &amp; cURL.</div>
+        </div>
+
+        <div class="inspector-history-header">
+          <span data-i18n="historyTitle">Lịch sử API Calls</span> (<span id="log-count">0</span>)
+        </div>
+        <div class="inspector-history" id="inspector-history"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- T-ACCOUNT STATEMENT SLIDE-OVER DRAWER -->
+  <div class="drawer-backdrop hidden" id="taccount-backdrop" aria-hidden="true"></div>
+  <aside class="taccount-drawer hidden" id="taccount-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-account-title">
+    <div class="drawer-header">
+      <div>
+        <span class="badge-tag" data-i18n="drawerTag">T-ACCOUNT STATEMENT</span>
+        <h2 id="drawer-account-title" class="mono">—</h2>
+        <p class="card-desc mono" id="drawer-account-id">—</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-close-drawer" aria-label="Close Drawer">✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <script src="/workbench/app.js"></script>
+</body>
+</html>

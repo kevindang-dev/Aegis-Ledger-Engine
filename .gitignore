@@ -1,0 +1,17 @@
+# Exclude agent skills directory
+.agents/
+
+# Dependencies & Build Artifacts
+node_modules/
+dist/
+coverage/
+
+# Environment & Local Secrets
+.env
+.env.local
+.env.*.local
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+*.log
