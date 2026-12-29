@@ -2,7 +2,7 @@
   "name": "aegis-ledger",
   "version": "1.0.0",
   "description": "Production-grade, enterprise-ready Double-entry Bookkeeping & Financial Ledger Engine",
-  "author": "AegisLedger Core Architecture Team",
+  "author": "Kevin Dang",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
