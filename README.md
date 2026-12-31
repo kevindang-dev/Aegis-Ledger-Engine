@@ -1,5 +1,10 @@
 # Aegis Ledger Engine
 
+[![AegisLedger CI Pipeline](https://github.com/kevindang-dev/Aegis-Ledger-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/kevindang-dev/Aegis-Ledger-Engine/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6.svg?logo=typescript&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933.svg?logo=node.js&logoColor=white)
+
 A double-entry bookkeeping and financial ledger REST API built with **TypeScript**, **Node.js 20**, **Fastify**, **PostgreSQL 16**, and **Docker**. Developed as a personal software engineering project to practice transactional correctness, Clean/Hexagonal Architecture, Domain-Driven Design (DDD), and automated testing across unit, integration, and concurrency layers.
 
 > Source code lives in [`aegis-ledger-core-main/aegis-ledger/`](./aegis-ledger-core-main/aegis-ledger/). See the inner documentation at [`aegis-ledger-core-main/aegis-ledger/README.md`](./aegis-ledger-core-main/aegis-ledger/README.md) for API payload examples.
